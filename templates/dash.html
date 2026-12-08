@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% block c %}
+<div class="row ph"><div><h2>Your Projects</h2><p class="mut" style="font-size:14px">Deploy and manage your Python projects.</p></div><button class="btn" style="width:auto" onclick="$('#dlg').showModal()">New project</button></div>
+<div class="sum"><div class="tile"><span>Projects</span><b id="c1">0</b></div><div class="tile"><span>Running</span><b id="c2" class="ok">0</b></div><div class="tile"><span>Stopped</span><b id="c3">0</b></div></div>
+<div class="toolbar"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="Search projects" autocomplete="off"></div>
+<div class="fchips"><button class="on" data-f="all">All</button><button data-f="run">Running</button><button data-f="stop">Stopped</button></div></div>
+<div id="list" class="grid"><div class="card sk"></div><div class="card sk"></div><div class="card sk"></div></div>
+<dialog id="dlg"><form class="card" onsubmit="create(event)"><h3 style="margin-bottom:16px">New project</h3>
+<label>Project name</label><input id="nm" placeholder="My bot" maxlength="40" autocomplete="off">
+<label class="drop" id="dz"><input id="fl" type="file" multiple hidden><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg><b>Choose files or drop them here</b><span class="mut" id="fn" style="font-size:13px">.py, .zip, requirements.txt - 15 MB max</span></label>
+<div class="prog"><i id="pg"></i></div>
+<div class="row"><button type="button" class="btn ghost" onclick="$('#dlg').close()">Cancel</button><button class="btn" id="go">Deploy</button></div></form></dialog>
+{% endblock %}{% block s %}<script>
+let all=[],filter="all",first=true,sums=false;
+function render(){const q=$("#q").value.trim().toLowerCase();const d=all.filter(p=>(filter=="all"||(filter=="run"?p.running:!p.running))&&p.name.toLowerCase().includes(q));
+const run=all.filter(p=>p.running).length;if(!sums){sums=true;countUp($("#c1"),all.length);countUp($("#c2"),run);countUp($("#c3"),all.length-run)}else{$("#c1").textContent=all.length;$("#c2").textContent=run;$("#c3").textContent=all.length-run}
+let h=d.map((p,i)=>{const c=p.installing?"warn":p.running?"on":"";return `<div class="card proj ${first?"fade":""}" style="animation-delay:${i*60}ms" data-id="${p.id}"><div class="row"><small class="mut" style="font-weight:700;letter-spacing:1.2px">${esc((p.kind||"Python").toUpperCase())}</small><b class="st ${p.running?"ok":"mut"}"><span class="dot ${c}"></span>${p.installing?"INSTALLING":p.running?"RUNNING":"STOPPED"}</b></div><div class="pn"><img class="pyi" src="/static/python.svg" alt=""><h3>${esc(p.name)}</h3></div><div class="qa"><small>${p.running?"Up "+fmt(p.uptime):"Not running"}</small><button class="btn sm ${p.running?"ghost":""}" data-a="${p.running?"stop":"start"}">${p.running?"Stop":"Start"}</button></div></div>`}).join("");
+if(!h)h=all.length?`<div class="card empty"><h3>No matching projects</h3><p class="mut">Try a different search or filter.</p></div>`:`<div class="card empty fade"><img class="pyi big floaty" src="/static/python.svg" alt=""><h3>No projects yet</h3><p class="mut">Upload a Python file or zip to deploy your first project.</p><button class="btn" style="width:auto" onclick="$('#dlg').showModal()">New project</button></div>`;
+if(h!==render.h){$("#list").innerHTML=h;render.h=h;$$("#list .proj").forEach(c=>{c.onclick=()=>location="/project/"+c.dataset.id;const b=c.querySelector("[data-a]");if(b)b.onclick=async e=>{e.stopPropagation();b.disabled=true;try{await post("/api/p/"+c.dataset.id+"/"+b.dataset.a);load()}catch(x){toast(x.message,"err");b.disabled=false}}})}first=false}
+async function load(){try{all=await api("/api/projects");render()}catch(e){}}
+$("#q").oninput=render;$$(".fchips button").forEach(b=>b.onclick=()=>{filter=b.dataset.f;$$(".fchips button").forEach(x=>x.classList.toggle("on",x==b));render()});
+const fl=$("#fl"),dz=$("#dz");
+fl.onchange=()=>{$("#fn").textContent=[...fl.files].map(f=>f.name).join(", ")||".py, .zip, requirements.txt - 15 MB max"};
+["dragenter","dragover"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add("over")}));
+["dragleave","drop"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove("over")}));
+dz.addEventListener("drop",e=>{fl.files=e.dataTransfer.files;fl.onchange()});
+function create(e){e.preventDefault();if(!fl.files.length)return toast("Choose a file first","err");const f=new FormData();f.append("name",$("#nm").value);[...fl.files].forEach(x=>f.append("file",x));
+const b=$("#go"),x=new XMLHttpRequest();b.disabled=true;x.open("POST","/api/projects");
+x.upload.onprogress=v=>{if(v.lengthComputable){const k=Math.round(v.loaded/v.total*100);$("#pg").style.width=k+"%";b.textContent="Uploading "+k+"%"}};
+x.onload=()=>{let d={};try{d=JSON.parse(x.responseText)}catch(_){}if(x.status==200)location="/project/"+d.id;else{toast(d.error||"Upload failed","err");b.disabled=false;b.textContent="Deploy";$("#pg").style.width="0"}};
+x.onerror=()=>{toast("Network error","err");b.disabled=false;b.textContent="Deploy"};x.send(f)}
+load();setInterval(load,8000);</script>{% endblock %}

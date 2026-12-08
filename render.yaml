@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: voidx
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: voidx-data
+      mountPath: /data
+      sizeGB: 5
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASS
+        sync: false

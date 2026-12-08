@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050507">
+<title>{% block t %}VOIDX{% endblock %}</title><link rel="icon" href="/static/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap">
+<link rel="stylesheet" href="/static/style.css?v=7"></head><body><div id="spot"></div>
+<header class="bar"><a class="brand" href="/"><img src="/static/logo.png" alt=""><span>VOIDX</span></a>
+{% if session.uid %}<nav><a href="/dashboard">Projects</a><a class="red" href="/logout">Logout</a></nav>{% endif %}</header>
+<main>{% block c %}{% endblock %}</main><div id="toast"></div><dialog id="cf"><div class="card"><p id="cfm"></p><div class="row"><button class="btn ghost sm" id="cfn">Cancel</button><button class="btn red sm" id="cfy">Confirm</button></div></div></dialog><script src="/static/app.js?v=6"></script>{% block s %}{% endblock %}</body></html>

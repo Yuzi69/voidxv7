@@ -1,0 +1,89 @@
+{% extends "base.html" %}{% block c %}
+<a class="back" href="/dashboard"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Projects</a>
+<div class="phead">
+<div class="ptitle"><img class="pyi" src="/static/python.svg" alt=""><div><h2 id="nm">...</h2><div class="meta"><span id="dot" class="dot"></span><span id="st" class="mut"></span><span id="kd" class="chip" style="padding:2px 10px"></span></div></div></div>
+<div class="acts"><button class="btn sm" onclick="act('start')">Start</button><button class="btn sm ghost" onclick="act('restart')">Restart</button><button class="btn sm ghost" onclick="act('stop')">Stop</button></div>
+</div>
+<div id="ib" class="ind" hidden><i></i></div>
+<div class="tiles"><div class="tile"><span>Status</span><b id="t1">-</b></div><div class="tile"><span>Uptime</span><b id="t2">-</b></div><div class="tile"><span>CPU</span><b id="t3">-</b></div><div class="tile"><span>Memory</span><b id="t4">-</b></div></div>
+<div class="tabs"><button data-t="overview" class="on">Overview</button><button data-t="terminal">Terminal</button><button data-t="files">Files</button><button data-t="manage">Settings</button><button data-t="deploy">Deploy</button></div>
+
+<section id="overview" class="tab"><div class="card"><div class="toolbar"><h4>CONSOLE</h4><div class="acts"><button class="btn sm ghost" onclick="copyLog()">Copy</button><button class="btn sm ghost" onclick="clearLog()">Clear</button><button class="btn sm ghost" onclick="dlLog()">Download</button></div></div><pre id="log"></pre><p class="mut" id="url" style="margin-top:12px;font-size:14px"></p></div></section>
+
+<section id="terminal" class="tab" hidden><div class="card"><div class="toolbar"><h4>TERMINAL</h4><button class="btn sm ghost" onclick="$('#to').textContent=''">Clear</button></div>
+<p class="mut" style="font-size:13.5px;margin-bottom:12px">Runs inside the project folder. Try: pip install flask, python -V, ls. Use the arrow keys for history.</p>
+<pre id="to" class="term"></pre><div class="row g"><input id="tc" placeholder="command" autocapitalize="none" spellcheck="false" autocomplete="off"><button class="btn sm" id="tb" onclick="runCmd()">Run</button></div></div></section>
+
+<section id="files" class="tab" hidden><div class="card"><div class="toolbar"><span id="crumb" class="mut"></span><div class="acts" id="ftools"><button class="btn sm ghost" onclick="$('#up').click()">Upload</button><button class="btn sm ghost" onclick="newFile()">New file</button><input type="file" id="up" multiple hidden></div></div>
+<div id="fl"></div>
+<div id="ed" hidden><div class="toolbar"><div><h4 id="fn" style="margin:0"></h4></div><div class="acts"><span class="chip dirty" id="dy" hidden>Unsaved</span><button class="btn sm ghost" onclick="closeEd()">Back</button><button class="btn sm" onclick="saveFile()">Save</button><button class="btn sm red" onclick="delFile()">Delete</button></div></div><textarea id="tx" spellcheck="false"></textarea><p class="mut" style="font-size:13px">Ctrl+S saves. Restart the project to apply changes.</p></div></div></section>
+
+<section id="manage" class="tab" hidden>
+<div class="card"><h4>START COMMAND</h4><p class="mut" style="font-size:13.5px;margin-bottom:10px">Any Python file works: main.py, app.py, bot.py or your own name. Pick a file or type the full command.</p><select id="pyf"></select><div class="row g"><input id="cmd"><button class="btn sm" onclick="saveCmd()">Save</button></div></div>
+<div class="card"><h4>ENVIRONMENT VARIABLES</h4><p class="mut" style="font-size:13.5px;margin-bottom:10px">Keep tokens and secrets here, for example BOT_TOKEN. Read them in Python with os.environ. Restart to apply.</p><div id="ev"></div><div class="row g"><input id="ek" placeholder="NAME" autocapitalize="characters" spellcheck="false" style="max-width:200px"><input id="evv" placeholder="value" spellcheck="false"><button class="btn sm" onclick="setEnv()">Add</button></div></div>
+<div class="card"><div class="toolbar"><h4>PACKAGES</h4><button class="btn sm ghost" onclick="scan()">Scan imports</button></div><div id="pk" class="chips"></div><p class="mut" style="font-size:13px;margin:6px 0 10px">requirements.txt is created automatically from your imports when it is missing.</p><div class="row g"><input id="np" placeholder="package or package==version"><button class="btn sm" onclick="addPkg()">Add</button></div></div>
+<div class="card"><h4>USAGE</h4><p class="mut" style="font-size:13px;margin-bottom:8px"><span class="p">CPU</span> &nbsp;<span class="b">RAM</span> &nbsp;scale 0-<span id="mx"></span></p><canvas id="chart"></canvas></div>
+<div class="card"><h4>PROJECT</h4><div class="row g"><input id="rn" maxlength="40"><button class="btn sm" onclick="rename()">Rename</button></div><div style="margin-top:16px"><button class="btn sm red" onclick="del()">Delete project</button></div></div></section>
+
+<section id="deploy" class="tab" hidden><div class="card"><h4>REDEPLOY</h4><p class="mut" style="font-size:13.5px;margin-bottom:12px">Upload Python file(s) or a .zip (15 MB max). A .zip replaces all files; single files only overwrite the same names. Requirements are detected and installed automatically.</p>
+<label class="drop" id="dz"><input id="zf" type="file" multiple hidden><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg><b>Choose files or drop them here</b><span class="mut" id="zn" style="font-size:13px">.py, .zip, requirements.txt</span></label>
+<div class="prog"><i id="pg"></i></div><button class="btn" id="zb" onclick="redeploy()">Deploy</button></div></section>
+{% endblock %}{% block s %}<script>
+const PID="{{ pid }}",U="/api/p/"+PID;let dir="",cur="",dirty=false,lastLog="",cleared="",D={},hist=[],envSig="",pkSig="";
+const TABS=["overview","terminal","files","manage","deploy"];
+function go(t){if(!TABS.includes(t))t="overview";$$(".tabs button").forEach(x=>x.classList.toggle("on",x.dataset.t==t));$$(".tab").forEach(s=>s.hidden=s.id!=t);history.replaceState(null,"","#"+t);if(t=="files")ls(dir);if(t=="manage"){loadPy();chart(hist)}if(t=="terminal")$("#tc").focus()}
+$$(".tabs button").forEach(b=>b.onclick=()=>go(b.dataset.t));
+const act=async a=>{try{await post(U+"/"+a);toast({start:"Starting",restart:"Restarting",stop:"Stopping"}[a]||"Done");refresh()}catch(e){toast(e.message,"err")}};
+async function refresh(){try{const d=await api(U+"/status");D=d;hist=d.hist;
+$("#nm").textContent=d.name;document.title=d.name+" - VOIDX";const t=d.installing?"Installing":d.running?"Running":"Stopped";
+$("#st").textContent=t;$("#st").className=d.running?"ok":"mut";$("#dot").className="dot "+(d.installing?"warn":d.running?"on":"");$("#ib").hidden=!d.installing;$("#kd").textContent=d.kind;
+$("#t1").textContent=t;$("#t2").textContent=d.running?fmt(d.uptime):"-";const h=d.hist[d.hist.length-1];$("#t3").textContent=h&&d.running?h[0]+"%":"-";$("#t4").textContent=h&&d.running?h[1]+"%":"-";
+const sh=cleared&&d.log.startsWith(cleared)?d.log.slice(cleared.length):d.log;
+if(sh!==lastLog){const l=$("#log"),n=l.scrollTop+l.clientHeight>=l.scrollHeight-40;l.textContent=sh||"Waiting for output...";lastLog=sh;if(n)l.scrollTop=l.scrollHeight}
+$("#log").classList.toggle("live",d.running);
+if(document.activeElement!=$("#cmd"))$("#cmd").value=d.cmd;if(document.activeElement!=$("#rn"))$("#rn").value=d.name;
+const ps=d.packages.join("|");if(ps!=pkSig){pkSig=ps;$("#pk").innerHTML=d.packages.map(x=>`<span class="chip">${esc(x)} <a data-p="${esc(x)}">x</a></span>`).join("")||'<span class="mut" style="font-size:13.5px">No packages yet.</span>';$$("#pk a").forEach(a=>a.onclick=()=>post(U+"/unpkg",{name:a.dataset.p}).then(refresh))}
+const es=d.env.join("|");if(es!=envSig){envSig=es;$("#ev").innerHTML=d.env.map(k=>`<div class="kv"><code>${esc(k)}</code><span>value hidden</span><a data-k="${esc(k)}">remove</a></div>`).join("");$$("#ev a").forEach(a=>a.onclick=()=>post(U+"/delenv",{key:a.dataset.k}).then(()=>{toast("Removed");refresh()}))}
+$("#url").innerHTML=d.running?(d.web?`Web app is live: <a class="grad" href="/run/${PID}/" target="_blank">${location.origin}/run/${PID}/</a>`:"No web server detected. Web apps should listen on 0.0.0.0 and the PORT environment variable."):"";
+if(!$("#manage").hidden)chart(d.hist)}catch(e){}}
+function chart(h){const c=$("#chart"),x=c.getContext("2d"),W=c.width=c.clientWidth*2,H=c.height=320;x.clearRect(0,0,W,H);x.strokeStyle="#1d1d26";for(let i=0;i<=4;i++){x.beginPath();x.moveTo(0,i*H/4);x.lineTo(W,i*H/4);x.stroke()}
+const mx=Math.max(10,...h.flat());[[0,"#bc2d93"],[1,"#4c8dff"]].forEach(([k,col])=>{x.strokeStyle=col;x.lineWidth=3;x.beginPath();h.forEach((p,i)=>{const px=i*W/59,py=H-p[k]/mx*(H-10)-5;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()});$("#mx").textContent=Math.ceil(mx)+"%"}
+const copyLog=()=>{(navigator.clipboard?navigator.clipboard.writeText(lastLog):Promise.reject()).then(()=>toast("Copied")).catch(()=>toast("Copy failed","err"))};
+const clearLog=()=>{cleared=D.log||"";lastLog="";$("#log").textContent=""};
+const dlLog=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([D.log||""],{type:"text/plain"}));a.download=(D.name||"console")+".log";a.click()};
+const saveCmd=()=>post(U+"/cmd",{cmd:$("#cmd").value}).then(()=>toast("Saved. Restart to apply."));
+const addPkg=()=>{const v=$("#np").value.trim();if(v)post(U+"/pkg",{name:v}).then(()=>{$("#np").value="";toast("Installing "+v);refresh()}).catch(e=>toast(e.message,"err"))};
+const scan=()=>post(U+"/scan").then(()=>{toast("Scanning imports and installing");refresh()});
+const setEnv=()=>{const k=$("#ek").value.trim(),v=$("#evv").value;if(!k)return toast("Enter a name","err");post(U+"/setenv",{key:k,value:v}).then(()=>{$("#ek").value="";$("#evv").value="";toast("Saved. Restart to apply.");refresh()}).catch(e=>toast(e.message,"err"))};
+const rename=()=>post(U+"/rename",{name:$("#rn").value}).then(()=>{toast("Renamed");refresh()}).catch(e=>toast(e.message,"err"));
+const del=async()=>{if(await ask("Delete this project and all of its files?","Delete"))post(U+"/delete").then(()=>location="/dashboard")};
+/* terminal */
+const hs=[];let hi=0;
+$("#tc").addEventListener("keydown",e=>{const i=e.target;if(e.key=="Enter")runCmd();else if(e.key=="ArrowUp"){if(hi>0)i.value=hs[--hi];e.preventDefault()}else if(e.key=="ArrowDown"){hi=Math.min(hs.length,hi+1);i.value=hs[hi]||"";e.preventDefault()}});
+async function runCmd(){const i=$("#tc"),c=i.value.trim();if(!c)return;const o=$("#to"),b=$("#tb");hs.push(c);hi=hs.length;o.textContent+="$ "+c+"\n";i.value="";b.disabled=true;b.textContent="Running...";o.scrollTop=o.scrollHeight;
+try{const d=await post(U+"/exec",{cmd:c});o.textContent+=d.out+"\n\n"}catch(e){o.textContent+=e.message+"\n\n"}b.disabled=false;b.textContent="Run";o.scrollTop=o.scrollHeight;loadPy()}
+/* files */
+async function ls(p){dir=p;closeEd(true);$("#crumb").textContent="/"+p;try{const d=await api(U+"/files?path="+encodeURIComponent(p));
+$("#fl").innerHTML=(p?`<div class="fi" data-up="1"><span>..</span></div>`:"")+d.map(f=>`<div class="fi" data-n="${esc(f.name)}" data-d="${f.dir}"><span>${f.dir?"[dir] ":f.name.endsWith(".py")?'<img class="fic" src="/static/python.svg" alt=""> ':""}${esc(f.name)}</span><small class="mut">${f.dir?"":hb(f.size)}</small></div>`).join("")||'<p class="mut" style="padding:14px">This folder is empty.</p>';
+$$("#fl .fi").forEach(e=>e.onclick=()=>{if(e.dataset.up)return ls(p.split("/").slice(0,-1).join("/"));const q=(dir?dir+"/":"")+e.dataset.n;e.dataset.d=="true"?ls(q):open_(q)})}catch(e){toast(e.message,"err")}}
+function showEd(on){$("#fl").hidden=on;$("#ed").hidden=!on;$("#ftools").hidden=on}
+async function open_(q){try{const d=await api(U+"/file?path="+encodeURIComponent(q));cur=q;$("#fn").textContent=q;$("#tx").value=d.content;setDirty(false);showEd(true)}catch(e){toast(e.message,"err")}}
+function setDirty(v){dirty=v;$("#dy").hidden=!v}
+$("#tx").oninput=()=>setDirty(true);
+$("#tx").addEventListener("keydown",e=>{if(e.key=="Tab"){e.preventDefault();const t=e.target,s=t.selectionStart;t.value=t.value.slice(0,s)+"    "+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+4;setDirty(true)}else if((e.ctrlKey||e.metaKey)&&e.key=="s"){e.preventDefault();saveFile()}});
+async function closeEd(force){if(!$("#ed").hidden&&dirty&&!force&&!await ask("Discard unsaved changes?","Discard"))return;setDirty(false);showEd(false)}
+const saveFile=()=>api(U+"/file",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({path:cur,content:$("#tx").value})}).then(()=>{setDirty(false);toast("Saved");loadPy()}).catch(e=>toast(e.message,"err"));
+const delFile=async()=>{if(await ask("Delete "+cur+"?","Delete"))api(U+"/file?path="+encodeURIComponent(cur),{method:"DELETE"}).then(()=>{toast("Deleted");ls(dir);loadPy()})};
+const newFile=()=>{const n=prompt("File name");if(n){cur=(dir?dir+"/":"")+n;$("#fn").textContent=cur;$("#tx").value="";setDirty(true);showEd(true)}};
+$("#up").onchange=async()=>{const f=new FormData();f.append("path",dir);[...$("#up").files].forEach(x=>f.append("file",x));try{await api(U+"/upload",{method:"POST",body:f});toast("Uploaded");ls(dir);loadPy()}catch(e){toast(e.message,"err")}$("#up").value=""};
+async function loadPy(){try{const d=await api(U+"/files?path=");$("#pyf").innerHTML='<option value="">Choose a start file</option>'+d.filter(f=>!f.dir&&f.name.endsWith(".py")).map(f=>`<option>${esc(f.name)}</option>`).join("")}catch(e){}}
+$("#pyf").onchange=e=>{if(e.target.value)$("#cmd").value="python "+e.target.value};
+/* redeploy */
+const zf=$("#zf"),dz=$("#dz");zf.onchange=()=>{$("#zn").textContent=[...zf.files].map(f=>f.name).join(", ")||".py, .zip, requirements.txt"};
+["dragenter","dragover"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add("over")}));["dragleave","drop"].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove("over")}));dz.addEventListener("drop",e=>{zf.files=e.dataTransfer.files;zf.onchange()});
+function redeploy(){if(!zf.files.length)return toast("Choose a file first","err");const d=new FormData();[...zf.files].forEach(x=>d.append("file",x));const b=$("#zb"),x=new XMLHttpRequest();b.disabled=true;x.open("POST",U+"/deploy");
+x.upload.onprogress=v=>{if(v.lengthComputable){const k=Math.round(v.loaded/v.total*100);$("#pg").style.width=k+"%";b.textContent="Uploading "+k+"%"}};
+x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch(_){}b.disabled=false;b.textContent="Deploy";$("#pg").style.width="0";if(x.status==200){toast("Deploying");zf.value="";zf.onchange();go("overview");setTimeout(loadPy,2000);refresh()}else toast(r.error||"Upload failed","err")};
+x.onerror=()=>{toast("Network error","err");b.disabled=false;b.textContent="Deploy"};x.send(d)}
+go(location.hash.slice(1));refresh();loadPy();setInterval(refresh,3000);
+</script>{% endblock %}
